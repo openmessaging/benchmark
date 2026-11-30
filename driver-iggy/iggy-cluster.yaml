@@ -1,0 +1,73 @@
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+#
+
+# Driver configuration of the Iggy benchmark suite (workloads/iggy) with the server default
+# durability, "replicated": the server acknowledges a publish after the replication quorum
+# commits the batch. iggy-cluster-persisted.yaml is the same configuration with durability
+# "persisted". driver-iggy/README.md describes every key.
+#
+# OMB writes name into the result file name and into the result. Keep it, so that runs with
+# this configuration compare with each other.
+name: Iggy
+driverClass: io.openmessaging.benchmark.driver.iggy.IggyBenchmarkDriver
+
+# List every node of the cluster as "host:port" of its TCP listener. The driver tries the
+# entries in turn until a connection and a login succeed. The SDK then sends each partition
+# request to the primary of that partition, so the list does not spread the load. It lets a run
+# start while a node is down. One entry is enough for a single server.
+hosts: ["127.0.0.1:8090"]
+username: iggy
+password: iggy
+
+connectionTimeoutMs: 3000
+# An overloaded partition drops requests without a reply, and the client learns about it only
+# when this time ends. 10 s shows such failures inside a run of a few minutes. The driver
+# default is 30 s.
+requestTimeoutMs: 10000
+retryPolicy: default
+
+# Stream that holds the benchmark topics. The driver creates the stream when it is missing, and
+# deletes the topics of the run at close.
+streamName: omb
+
+# Server defaults: durability "replicated", messages_required_to_save 1024, segment_size 1 GiB.
+topicOptions: {}
+
+# A batch closes at 10000 messages, at 1 MiB of payload, or 1 ms after its first message. The
+# byte bound is the batch.size=1048576 of a Kafka producer. With 100 B messages, the count bound
+# closes a batch first, because 1 MiB holds 10485 payloads of 100 B.
+producerBatchSize: 10000
+producerBatchBytes: 1048576
+producerLingerMs: 1
+# Batches that one producer keeps in flight before sendAsync blocks the load thread. 5 is the
+# highest max.in.flight.requests.per.connection of an idempotent Kafka producer.
+producerMaxInFlightBatches: 5
+# Bytes that one producer holds without acknowledgment (open, queued and in flight) before
+# sendAsync blocks the load thread. 6 MiB holds five batches in flight and one batch that fills.
+# The driver default derives 5 x 1 MiB.
+producerMaxPendingBytes: 6291456
+
+consumerPollSize: 1000
+# Deferred polls. The value is the driver default, written here so that a change of the default
+# does not change this configuration. The SDK partition reader reads all owned partitions of one
+# primary with one request. The server holds the request until a message arrives or 5 s pass.
+# The wait, the minimum count and the reply bound keep the driver defaults. Deferred polls need
+# iggy-server 0.10.0 or later.
+consumerPollMode: deferred
+
+# The consumer stores the offset of each partition itself, at most once per second. With
+# consumerAutoCommit: true, the server stores the group offset with every read instead. On a
+# replicated topic, that adds one consensus operation to every non-empty read.
+consumerAutoCommit: false
+consumerCommitIntervalMs: 1000
